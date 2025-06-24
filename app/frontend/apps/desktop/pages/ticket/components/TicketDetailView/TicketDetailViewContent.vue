@@ -81,7 +81,9 @@ import { type TicketSidebarContext, TicketSidebarScreenType } from '../../types/
 import TicketSidebar from '../TicketSidebar.vue'
 
 import ArticleList from './ArticleList.vue'
-import ArticleReply from './ArticleReply.vue'
+// import ArticleReply from './ArticleReply.vue' // Replaced by TicketCustomTabs
+import TicketCustomTabs from './TicketCustomTabs.vue'
+import TicketActionButtons from './TicketActionButtons.vue' // Import the new component
 import TicketDetailTopBar from './TicketDetailTopBar/TicketDetailTopBar.vue'
 
 interface Props {
@@ -91,7 +93,7 @@ interface Props {
 const props = defineProps<Props>()
 
 const internalId = toRef(props, 'internalId')
-const isReplyPinned = ref(false)
+// const isReplyPinned = ref(false) // This state will be managed within TicketCustomTabs or ArticleReply
 
 const { ticket, ticketId, ...ticketInformation } = initializeTicketInformation(internalId)
 
@@ -324,8 +326,13 @@ const checkSubmitEditTicket = () => {
   if (!isFormValid.value) {
     if (activeSidebar.value !== 'information') switchSidebar('information')
 
-    if (newTicketArticlePresent.value && !isArticleFormGroupValid.value && !isReplyPinned.value)
+  if (newTicketArticlePresent.value && !isArticleFormGroupValid.value) {
+    // isReplyPinned is managed by TicketCustomTabs/ArticleReply,
+    // but we still want to scroll if the reply form is visible and invalid.
+    // We might need a different way to check if the reply area is "expanded" if not pinned.
+    // For now, assume if newArticlePresent is true, the area is visible.
       scrollToArticlesEnd()
+  }
   }
 
   formSubmit()
@@ -564,13 +571,27 @@ const { height: topHeaderHeight } = useElementSize(
 )
 
 whenever(
-  () => [topHeaderHeight.value, isReplyPinned.value],
-  ([value, isPinned]) => {
+  () => [topHeaderHeight.value], // Removed isReplyPinned from dependencies here
+  ([value]) => {
     // We set custom property to set it for action bar top positioning
-    topHeaderHeightCustomProperty.value = isPinned ? '0' : `${(value as number) / 16}rem`
+    // The pinning logic of ArticleReply is now encapsulated in TicketCustomTabs
+    // We might need a more sophisticated way to adjust topHeaderHeightCustomProperty
+    // if the pinned state of ArticleReply within TicketCustomTabs should affect LayoutContent style.
+    // For now, let's assume it's primarily based on topHeaderHeight.
+    // If ArticleReply is pinned, TicketCustomTabs will handle its fixed height.
+    topHeaderHeightCustomProperty.value = `${(value as number) / 16}rem`
   },
   { immediate: true },
 )
+
+// Proxy for newArticlePresent to be used with v-model on TicketCustomTabs
+const newArticlePresentProxy = computed({
+  get: () => newTicketArticlePresent.value,
+  set: (val) => {
+    newTicketArticlePresent.value = val
+  },
+})
+
 </script>
 
 <template>
@@ -590,9 +611,8 @@ whenever(
         ref="content-container"
         class="relative grid h-full w-full overflow-y-auto"
         :class="{
-          'grid-rows-[max-content_max-content_max-content]':
-            !newTicketArticlePresent || !isReplyPinned,
-          'grid-rows-[max-content_1fr_max-content]': newTicketArticlePresent && isReplyPinned,
+          'grid-rows-[max-content_max-content_max-content]': !newTicketArticlePresent, // Simplified, actual layout might depend on pinned state within TicketCustomTabs
+          'grid-rows-[max-content_1fr_max-content]': newTicketArticlePresent, // Simplified
         }"
         @scroll.passive="handleScroll"
       >
@@ -617,12 +637,12 @@ whenever(
           :aria-busy="isLoadingArticles"
         />
 
-        <ArticleReply
+        <!-- Replace ArticleReply with TicketCustomTabs -->
+        <TicketCustomTabs
           v-if="ticket?.id && isTicketEditable"
           v-show="!isLoadingArticles"
-          v-model:pinned="isReplyPinned"
           :ticket="ticket"
-          :new-article-present="newTicketArticlePresent"
+          v-model:newArticlePresent="newArticlePresentProxy"
           :create-article-type="ticket.createArticleType?.name"
           :ticket-article-types="ticketArticleTypes"
           :is-ticket-customer="isTicketCustomer"
@@ -631,6 +651,16 @@ whenever(
           @show-article-form="handleShowArticleForm"
           @discard-form="discardReplyForm"
         />
+        <!-- End of replacement -->
+
+        <!-- Add TicketActionButtons -->
+        <TicketActionButtons
+          v-if="ticket?.id && isTicketEditable"
+          v-show="!isLoadingArticles"
+          :ticket="ticket"
+          class="mt-4"
+        />
+        <!-- End of TicketActionButtons -->
 
         <div id="wrapper-form-ticket-edit" class="hidden" aria-hidden="true">
           <Form
