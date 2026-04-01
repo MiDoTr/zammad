@@ -51,6 +51,7 @@ export interface TableItem {
 export interface TableAdvancedItem {
   [key: string]: unknown
   id: ID
+  _indentLevel?: number
   policy?: {
     update?: boolean
   }

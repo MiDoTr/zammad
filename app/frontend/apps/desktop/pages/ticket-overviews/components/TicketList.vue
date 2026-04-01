@@ -40,6 +40,7 @@ import { useTicketsCachedByOverviewQuery } from '#desktop/entities/ticket/graphq
 import { useTicketOverviewsStore } from '#desktop/entities/ticket/stores/ticketOverviews.ts'
 import { useLifetimeCustomerTicketsCount } from '#desktop/entities/user/current/composables/useLifetimeCustomerTicketsCount.ts'
 import TicketOverviewsEmptyText from '#desktop/pages/ticket-overviews/components/TicketOverviewsEmptyText.vue'
+import { getNestedTickets } from '#desktop/pages/ticket-overviews/components/getNestedTickets.ts'
 
 interface Props {
   overviewId: string
@@ -118,7 +119,7 @@ const currentCollectionSignature = computed(() => {
   return ticketsResult.value?.ticketsCachedByOverview?.collectionSignature
 })
 
-const tickets = computed(() => edgesToArray(ticketsResult.value?.ticketsCachedByOverview))
+const tickets = computed(() => getNestedTickets(edgesToArray(ticketsResult.value?.ticketsCachedByOverview)))
 
 onActivated(() => {
   if (foreground.value) return

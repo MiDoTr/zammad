@@ -84,6 +84,14 @@ query ticketsCachedByOverview(
         policy {
           update
         }
+        links {
+          type
+          item {
+            ... on Ticket {
+              id
+            }
+          }
+        }
       }
       cursor
     }
