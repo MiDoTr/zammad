@@ -562,7 +562,7 @@ const getLinkColorClasses = (item: TableAdvancedItem) => {
               <CellCheckbox :item="item" :item-ids="checkedItemIds" />
             </td>
             <td
-              v-for="tableAttribute in tableAttributes"
+              v-for="(tableAttribute, colIndex) in tableAttributes"
               :key="`${item.id}-${tableAttribute.name}`"
               class="h-10 p-2.5 text-sm"
               :class="[
@@ -572,6 +572,9 @@ const getLinkColorClasses = (item: TableAdvancedItem) => {
                     tableAttribute?.headerPreferences?.truncate,
                 },
               ]"
+              :style="{
+                paddingLeft: colIndex === 0 && item._indentLevel ? `calc(0.625rem + ${item._indentLevel * 1.5}rem)` : undefined
+              }"
               :table-attribute="tableAttribute"
             >
               <slot

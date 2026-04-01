@@ -79,6 +79,7 @@ const tableItems: TicketByList[] = [
       __typename: undefined,
       update: false,
     },
+    links: [],
   },
 ]
 

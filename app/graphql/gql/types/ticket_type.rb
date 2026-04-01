@@ -76,6 +76,7 @@ module Gql::Types
       field :checklist, Gql::Types::ChecklistType, description: 'Returns the checklist of this ticket, if present'
       field :referencing_checklist_tickets, [Gql::Types::TicketType, { null: false }], description: 'Returns (only accessible) other tickets which reference the current ticket'
       field :external_references, Gql::Types::TicketExternalReferencesType, null: true, description: 'Returns links to external services'
+      field :links, [Gql::Types::LinkType], null: false, description: 'Returns links to other objects (like parent/child tickets)'
     end
 
     internal_fields do
@@ -132,6 +133,54 @@ module Gql::Types
       return nil if !Setting.get('checklist')
 
       ::Checklist.tickets_referencing(@object, context.current_user)
+    end
+
+    def links
+      BatchLoader::GraphQL.for(@object.id).batch do |ticket_ids, loader|
+        # Load all links for these tickets
+        ticket_object_id = ::Link::Object.find_by(name: 'Ticket')&.id
+        next if ticket_object_id.nil?
+
+        links = ::Link.where(link_object_source_value: ticket_ids, link_object_source_id: ticket_object_id)
+                      .or(::Link.where(link_object_target_value: ticket_ids, link_object_target_id: ticket_object_id))
+
+        # Cache Link::Type locally to prevent N+1
+        link_types = ::Link::Type.all.index_by(&:id)
+
+        # Group links by the ticket they belong to
+        grouped_links = Hash.new { |h, k| h[k] = [] }
+        links.each do |link|
+          link_type_name = link_types[link.link_type_id]&.name
+          next if link_type_name.nil?
+
+          if ticket_ids.include?(link.link_object_source_value) && link.link_object_target_id == ticket_object_id
+             type_mapped = link_type_name == 'parent' ? 'child' : (link_type_name == 'child' ? 'parent' : 'normal')
+             grouped_links[link.link_object_source_value] << {
+               type: type_mapped,
+               target_id: link.link_object_target_value
+             }
+          end
+          if ticket_ids.include?(link.link_object_target_value) && link.link_object_source_id == ticket_object_id
+             grouped_links[link.link_object_target_value] << {
+               type: link_type_name,
+               target_id: link.link_object_source_value
+             }
+          end
+        end
+
+        # Preload target tickets
+        all_target_ids = grouped_links.values.flatten.map { |l| l[:target_id] }.uniq
+        target_tickets = ::Ticket.where(id: all_target_ids).index_by(&:id)
+
+        ticket_ids.each do |ticket_id|
+          ticket_links = grouped_links[ticket_id].filter_map do |l|
+            target = target_tickets[l[:target_id]]
+            next if target.nil? || !Pundit.policy(context.current_user, target).show?
+            { item: target, type: l[:type] }
+          end.uniq
+          loader.call(ticket_id, ticket_links)
+        end
+      end
     end
 
     def external_references
